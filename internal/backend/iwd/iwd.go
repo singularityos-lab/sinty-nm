@@ -274,7 +274,12 @@ func (b *Backend) Connect(dev string, ssid []byte, secret core.SecretFunc) error
 	_ = b.registerAgent()
 	netPath, err := b.findNetwork(dev, ssid)
 	if err != nil {
-		return err
+		if scanErr := b.Scan(dev); scanErr != nil {
+			return err
+		}
+		if netPath, err = b.findNetwork(dev, ssid); err != nil {
+			return err
+		}
 	}
 	b.agent.set(netPath, func() (string, error) { return secret(ssid) })
 	defer b.agent.clear(netPath)
