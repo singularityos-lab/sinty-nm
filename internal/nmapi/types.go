@@ -8,6 +8,8 @@ const (
 	ifaceWireless   = "org.freedesktop.NetworkManager.Device.Wireless"
 	ifaceWired      = "org.freedesktop.NetworkManager.Device.Wired"
 	ifaceWireguard  = "org.freedesktop.NetworkManager.Device.WireGuard"
+	ifaceWifiP2P    = "org.freedesktop.NetworkManager.Device.WifiP2P"
+	ifaceP2PPeer    = "org.freedesktop.NetworkManager.WifiP2PPeer"
 	ifaceAP         = "org.freedesktop.NetworkManager.AccessPoint"
 	ifaceSettings   = "org.freedesktop.NetworkManager.Settings"
 	ifaceConnection = "org.freedesktop.NetworkManager.Settings.Connection"
@@ -25,6 +27,7 @@ const (
 	devTypeGeneric   uint32 = 14
 	devTypeTun       uint32 = 16
 	devTypeWireguard uint32 = 29
+	devTypeWifiP2P   uint32 = 30
 	devTypeLoopback  uint32 = 32
 )
 
@@ -50,6 +53,7 @@ const (
 	devReasonNowManaged    uint32 = 2
 	devReasonUserRequested uint32 = 39
 	devReasonCarrier       uint32 = 40
+	devReasonPeerGone      uint32 = 66
 )
 
 // NMActiveConnectionState.
@@ -92,6 +96,8 @@ func deviceTypeFor(k core.DeviceKind) uint32 {
 		return devTypeWifi
 	case core.KindWireGuard:
 		return devTypeWireguard
+	case core.KindP2P:
+		return devTypeWifiP2P
 	case core.KindLoopback:
 		return devTypeLoopback
 	case core.KindBridge:

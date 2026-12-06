@@ -203,10 +203,15 @@ func (s *Settings) add(settings map[string]map[string]dbus.Variant) (*SettingsCo
 	}
 	// Persistence is best-effort: on the immutable image /etc may be read-only, and a
 	// profile that cannot be saved must still activate (it just does not survive reboot).
-	file := filepath.Join(systemConnDir, sanitize(id)+".nmconnection")
-	if err := writeKeyfile(file, settings); err != nil {
-		log.Printf("settings: cannot persist %s: %v (profile stays in-memory)", id, err)
-		file = ""
+	// A Wi-Fi Direct profile names one peer for one session; it lives only as long as
+	// its activation, as NetworkManager keeps such profiles volatile.
+	file := ""
+	if variantString(settings["connection"], "type") != "wifi-p2p" {
+		file = filepath.Join(systemConnDir, sanitize(id)+".nmconnection")
+		if err := writeKeyfile(file, settings); err != nil {
+			log.Printf("settings: cannot persist %s: %v (profile stays in-memory)", id, err)
+			file = ""
+		}
 	}
 	sc := s.newConnection(settings, file)
 	s.mu.Lock()
@@ -444,6 +449,25 @@ func (sc *SettingsConnection) connType() string {
 	return variantString(sc.settings["connection"], "type")
 }
 
+// p2pPeer returns the P2P device address of a wifi-p2p profile's peer.
+func (sc *SettingsConnection) p2pPeer() string {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	return variantString(sc.settings["wifi-p2p"], "peer")
+}
+
+// wfdIEs returns the Wi-Fi Display subelements a wifi-p2p profile advertises.
+func (sc *SettingsConnection) wfdIEs() []byte {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if g := sc.settings["wifi-p2p"]; g != nil {
+		if b, ok := g["wfd-ies"].Value().([]byte); ok {
+			return b
+		}
+	}
+	return nil
+}
+
 // ssid returns the wifi SSID bytes, or nil for non-wifi profiles.
 func (sc *SettingsConnection) ssid() []byte {
 	sc.mu.Lock()
@@ -529,6 +553,8 @@ func kindMatchesType(k core.DeviceKind, connType string) bool {
 		return k == core.KindEthernet
 	case "wireguard":
 		return k == core.KindWireGuard
+	case "wifi-p2p":
+		return k == core.KindP2P
 	}
 	return false
 }

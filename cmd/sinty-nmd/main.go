@@ -77,10 +77,13 @@ func main() {
 		fatal(4, "rtnl backend: %v", err)
 	}
 	var wifi core.WifiBackend
+	var p2p core.P2PBackend
 	if os.Getenv("SINTY_NM_WIFI") == "wpa" {
 		wifi = wpa.New()
 	} else if wifi, err = iwd.New(conn); err != nil {
 		fatal(5, "iwd backend: %v", err)
+	} else {
+		p2p = iwd.NewP2P(conn)
 	}
 	wgb, err := wg.New()
 	if err != nil {
@@ -111,6 +114,7 @@ func main() {
 		RFKill: rfk,
 		Conn:   sys.NewConnChecker(""),
 		Wwan:   mm.New(conn),
+		P2P:    p2p,
 
 		RadiosFile: radiosFile,
 	}

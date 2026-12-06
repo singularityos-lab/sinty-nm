@@ -16,6 +16,9 @@ const (
 	KindLoopback
 	KindBridge
 	KindTun
+	// KindP2P is the Wi-Fi Direct side of a radio: discovery and group forming. It has no
+	// kernel link of its own; a connection runs on a group interface the backend creates.
+	KindP2P
 )
 
 // WifiSecurity is the coarse security class of an access point.
@@ -38,6 +41,9 @@ type LinkInfo struct {
 	MAC     string
 	MTU     int
 	Gadget  bool // device side of a USB gadget network function, owned by whoever built the gadget
+	// P2PGroup marks a Wi-Fi Direct group interface. Its P2P device owns it, so it is
+	// never managed as a wifi station.
+	P2PGroup bool
 }
 
 // AddrInfo is an address configured on a link.
@@ -173,6 +179,56 @@ type WifiBackend interface {
 	Forget(dev string, ssid []byte) error
 	State(dev string) (WifiState, error)
 	Subscribe(ctx context.Context, fn func(WifiEvent)) error
+}
+
+// Display is a Wi-Fi Display (Miracast) service: the roles a device plays and the TCP
+// port its source listens on for the sink's RTSP session.
+type Display struct {
+	Source bool
+	Sink   bool
+	Port   uint16
+	Audio  bool
+}
+
+// P2PDevice is the Wi-Fi Direct side of one radio.
+type P2PDevice struct {
+	Name   string // NM-style name, p2p-dev-<station interface>
+	MAC    string
+	Handle string // backend-opaque reference (iwd p2p device object path)
+}
+
+// P2PPeer is one Wi-Fi Direct device in range, or the one a group is formed with.
+type P2PPeer struct {
+	Handle    string // backend-opaque reference (iwd peer object path)
+	Name      string
+	Address   string // P2P device address
+	Strength  uint8  // 0..100
+	Display   *Display
+	Connected bool
+	Iface     string // group interface while connected
+}
+
+// P2PEvent tells nmapi that the peers of a P2P device changed, or that the group with
+// Peer formed or ended.
+type P2PEvent struct {
+	Device    string
+	Peer      string
+	Connected bool
+}
+
+// P2PBackend is the Wi-Fi Direct mechanism. The backend configures the group interface's
+// address itself, since group forming hands out addresses.
+type P2PBackend interface {
+	P2PDevices() ([]P2PDevice, error)
+	// StartFind starts discovery, advertising own when it is not nil.
+	StartFind(dev string, own *Display) error
+	StopFind(dev string) error
+	Peers(dev string) ([]P2PPeer, error)
+	// Connect forms a group with peer, advertising own when it is not nil, and returns
+	// the group interface once it has an address.
+	Connect(ctx context.Context, dev, peer string, own *Display) (string, error)
+	Disconnect(dev, peer string) error
+	Subscribe(ctx context.Context, fn func(P2PEvent)) error
 }
 
 // DHCPClient is the built-in DHCPv4 client. Acquire blocks until a lease is obtained or

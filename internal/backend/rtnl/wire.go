@@ -152,6 +152,7 @@ func parseLink(data []byte) (core.LinkInfo, bool) {
 	li.Carrier = flags&iffLowerUp != 0 || operstate == ifOperUp
 	li.Kind = classify(li.Name, arphrd, flags, infoKind)
 	li.Gadget = isGadget(li.Name)
+	li.P2PGroup = li.Kind == core.KindWifi && isP2PGroup(li.Name)
 	return li, true
 }
 
@@ -212,6 +213,14 @@ func isGadget(name string) bool {
 		return false
 	}
 	return strings.HasPrefix(filepath.Base(parent), "gadget")
+}
+
+// isP2PGroup reports whether a wifi link is a Wi-Fi Direct group interface by the names
+// iwd (wlan<wiphy>-p2p-cl<n>, wlan<wiphy>-p2p-go<n>) and wpa_supplicant (p2p-<ifname>-<n>)
+// give them.
+func isP2PGroup(name string) bool {
+	return strings.Contains(name, "-p2p-cl") || strings.Contains(name, "-p2p-go") ||
+		(strings.HasPrefix(name, "p2p-") && !strings.HasPrefix(name, "p2p-dev-"))
 }
 
 // cstr trims a null-terminated netlink string attribute to its Go string.

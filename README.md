@@ -6,6 +6,13 @@ A network manager for Sinty OS that speaks the NetworkManager D-Bus API. It owns
 Wi-Fi runs through iwd, L2/L3 through rtnetlink, IPv4 through a built-in DHCP client, and
 VPN through WireGuard.
 
+Wi-Fi Direct is a `WifiP2P` device per radio, with `WifiP2PPeer` objects and `wifi-p2p`
+connections, on top of iwd's P2P support. While `StartFind` runs, the machine advertises
+itself to iwd as a Wi-Fi Display source on TCP port 7236, so displays in range report their
+display service in `WfdIEs`. The `wfd-ies` of a `wifi-p2p` connection set the display
+service advertised while the group forms. iwd configures the group interface's address;
+`wifi-p2p` profiles are never written to disk and are dropped when their group ends.
+
 It drives iwd directly instead of shipping NetworkManager with its experimental iwd
 backend, while staying wire-compatible with the NM ecosystem.
 

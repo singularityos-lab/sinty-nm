@@ -45,6 +45,12 @@ type Device struct {
 	carrier    bool // last-known link carrier (ethernet)
 	autoWired  bool // a default wired autoconnect has been kicked for the current carrier
 	autoTries  int
+
+	p2pHandle    string
+	peers        []*P2PPeer
+	peerByHandle map[string]*P2PPeer
+	findUntil    time.Time
+	groupPeer    string
 }
 
 // newDevice builds an unexported Device from a link.
@@ -57,7 +63,7 @@ func newDevice(m *Manager, li core.LinkInfo) *Device {
 		kind:       li.Kind,
 		nmType:     deviceTypeFor(li.Kind),
 		mac:        li.MAC,
-		managed:    li.Kind != core.KindLoopback && !li.Gadget,
+		managed:    li.Kind != core.KindLoopback && !li.Gadget && !li.P2PGroup,
 		apByHandle: map[string]*AccessPoint{},
 		activeAP:   nullPath,
 		activeConn: nullPath,
@@ -114,6 +120,11 @@ func (d *Device) export() error {
 			"Speed":         {Value: uint32(0), Writable: false, Emit: prop.EmitTrue},
 			"Carrier":       {Value: false, Writable: false, Emit: prop.EmitTrue},
 		}
+	case core.KindP2P:
+		spec[ifaceWifiP2P] = map[string]*prop.Prop{
+			"HwAddress": {Value: d.mac, Writable: false, Emit: prop.EmitTrue},
+			"Peers":     {Value: []dbus.ObjectPath{}, Writable: false, Emit: prop.EmitTrue},
+		}
 	case core.KindWireGuard:
 		spec[ifaceWireguard] = map[string]*prop.Prop{
 			"PublicKey":  {Value: []byte{}, Writable: false, Emit: prop.EmitTrue},
@@ -154,9 +165,13 @@ func (d *Device) unexport() {
 	_ = d.m.conn.Export(nil, d.path, "org.freedesktop.DBus.Introspectable")
 	d.mu.Lock()
 	aps := append([]*AccessPoint(nil), d.aps...)
+	peers := append([]*P2PPeer(nil), d.peers...)
 	d.mu.Unlock()
 	for _, ap := range aps {
 		ap.unexport()
+	}
+	for _, pp := range peers {
+		pp.unexport()
 	}
 }
 
@@ -169,6 +184,8 @@ func (d *Device) subIface() string {
 		return ifaceWired
 	case core.KindWireGuard:
 		return ifaceWireguard
+	case core.KindP2P:
+		return ifaceWifiP2P
 	default:
 		return ""
 	}
@@ -206,6 +223,18 @@ func (d *Device) node() *introspect.Node {
 		ifaces = append(ifaces, introspect.Interface{Name: ifaceWired})
 	case core.KindWireGuard:
 		ifaces = append(ifaces, introspect.Interface{Name: ifaceWireguard})
+	case core.KindP2P:
+		ifaces = append(ifaces, introspect.Interface{
+			Name: ifaceWifiP2P,
+			Methods: []introspect.Method{
+				{Name: "StartFind", Args: []introspect.Arg{{Name: "options", Type: "a{sv}", Direction: "in"}}},
+				{Name: "StopFind"},
+			},
+			Signals: []introspect.Signal{
+				{Name: "PeerAdded", Args: []introspect.Arg{{Name: "peer", Type: "o"}}},
+				{Name: "PeerRemoved", Args: []introspect.Arg{{Name: "peer", Type: "o"}}},
+			},
+		})
 	}
 	return &introspect.Node{Name: string(d.path), Interfaces: ifaces}
 }

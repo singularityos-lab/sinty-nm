@@ -12,6 +12,7 @@ import (
 const (
 	prefixDevices  = "/org/freedesktop/NetworkManager/Devices"
 	prefixAP       = "/org/freedesktop/NetworkManager/AccessPoint"
+	prefixPeer     = "/org/freedesktop/NetworkManager/WifiP2PPeer"
 	prefixActive   = "/org/freedesktop/NetworkManager/ActiveConnection"
 	prefixIP4      = "/org/freedesktop/NetworkManager/IP4Config"
 	prefixIP6      = "/org/freedesktop/NetworkManager/IP6Config"

@@ -56,8 +56,9 @@ func (m *Manager) onLinkEvent(li core.LinkInfo, up bool) {
 	}
 	_ = m.conn.Emit(RootPath, RootIface+".DeviceAdded", d.path)
 	m.refreshRootLists()
-	if d.kind == core.KindWifi {
+	if d.kind == core.KindWifi && d.managed {
 		d.populateAPs()
+		go m.syncP2PDevices()
 	}
 	if d.kind == core.KindEthernet {
 		go m.manageWired(d) // a wired device appeared: raise the link, sense carrier, autoconnect
@@ -184,6 +185,10 @@ func (m *Manager) runActivation(ctx context.Context, ac *ActiveConnection, sc *S
 	}
 	ac.setState(acStateActivated, devReasonNone)
 	dev.setState(devStateActivated, devReasonNone)
+	if dev.kind == core.KindP2P {
+		m.refreshRootLists()
+		return
+	}
 	dev.mu.Lock()
 	dev.autoTries = 0
 	dev.mu.Unlock()
@@ -213,6 +218,8 @@ func (m *Manager) bringUp(ctx context.Context, ac *ActiveConnection, sc *Setting
 		return m.configureIPv4(ctx, ac, sc, dev)
 	case core.KindWireGuard:
 		return m.bringUpWireGuard(ac, sc, dev)
+	case core.KindP2P:
+		return m.bringUpP2P(ctx, ac, sc, dev)
 	default:
 		return fmt.Errorf("unsupported device kind for %s", dev.iface)
 	}
@@ -356,9 +363,13 @@ func (m *Manager) deactivateBecause(ac *ActiveConnection, reason uint32) {
 		case core.KindWireGuard:
 			m.tearDownWireGuard(ac)
 			_ = m.b.WG.Remove(dev.iface)
+		case core.KindP2P:
+			m.tearDownP2P(dev)
 		}
-		_ = m.b.Link.FlushAddrs(dev.index)
-		_ = m.b.DNS.Revert(dev.iface)
+		if dev.kind != core.KindP2P {
+			_ = m.b.Link.FlushAddrs(dev.index)
+			_ = m.b.DNS.Revert(dev.iface)
+		}
 		dev.setActiveConnection(nullPath)
 		dev.setActiveAP(nullPath)
 		m.dropIP4(dev)
@@ -371,6 +382,11 @@ func (m *Manager) deactivateBecause(ac *ActiveConnection, reason uint32) {
 	m.mu.Unlock()
 	ac.setState(acStateDeactivated, reason)
 	ac.unexport()
+	if ac.typ == "wifi-p2p" {
+		if sc := m.settings.byPath(ac.conn); sc != nil {
+			m.settings.remove(sc)
+		}
+	}
 	if dev != nil {
 		end := devStateDisconnected
 		if reason == devReasonCarrier {

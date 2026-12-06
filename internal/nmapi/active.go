@@ -119,6 +119,16 @@ func (ac *ActiveConnection) setIP4(p dbus.ObjectPath) {
 	}
 }
 
+// setSpecific updates the SpecificObject property.
+func (ac *ActiveConnection) setSpecific(p dbus.ObjectPath) {
+	ac.m.mu.Lock()
+	ac.specific = p
+	ac.m.mu.Unlock()
+	if ac.props != nil {
+		ac.m.setProp(ac.props, ifaceActive, "SpecificObject", p)
+	}
+}
+
 // orNull normalizes an empty object path to NM's "/" sentinel.
 func orNull(p dbus.ObjectPath) dbus.ObjectPath {
 	if p == "" {

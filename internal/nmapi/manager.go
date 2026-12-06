@@ -27,6 +27,7 @@ type Backends struct {
 	RFKill core.RFKill
 	Conn   core.ConnChecker
 	Wwan   core.WwanBackend
+	P2P    core.P2PBackend // nil when the wifi mechanism has no Wi-Fi Direct
 
 	RadiosFile string
 }
@@ -42,10 +43,11 @@ type Manager struct {
 	settings  *Settings
 	om        *objectManager
 
-	devGen pathGen
-	apGen  pathGen
-	acGen  pathGen
-	ipGen  pathGen
+	devGen  pathGen
+	apGen   pathGen
+	acGen   pathGen
+	ipGen   pathGen
+	peerGen pathGen
 
 	mu          sync.Mutex
 	devices     []*Device
@@ -203,6 +205,7 @@ func (m *Manager) Run(ctx context.Context) error {
 		go d.scanAndPopulate()
 	}
 	go m.rescanLoop(ctx, wifiDevs)
+	m.startP2P(ctx)
 	go netkind.Watch(ctx, filepath.Dir(domainNetwork), m.publishNetworkKind)
 
 	m.pollConnectivity(ctx)
@@ -372,6 +375,8 @@ func (m *Manager) completeSettings(settings map[string]map[string]dbus.Variant, 
 		connType = "802-11-wireless"
 	case settings["wireguard"] != nil:
 		connType = "wireguard"
+	case settings["wifi-p2p"] != nil:
+		connType = "wifi-p2p"
 	case settings["802-3-ethernet"] != nil:
 		connType = "802-3-ethernet"
 	}
@@ -385,6 +390,8 @@ func (m *Manager) completeSettings(settings map[string]map[string]dbus.Variant, 
 				connType = "802-3-ethernet"
 			case core.KindWireGuard:
 				connType = "wireguard"
+			case core.KindP2P:
+				connType = "wifi-p2p"
 			}
 		}
 		m.mu.Unlock()
@@ -602,7 +609,8 @@ func (m *Manager) resolveDevice(path dbus.ObjectPath, sc *SettingsConnection) *D
 			continue
 		}
 		if (want == "802-11-wireless" && d.kind == core.KindWifi) ||
-			(want == "802-3-ethernet" && d.kind == core.KindEthernet) {
+			(want == "802-3-ethernet" && d.kind == core.KindEthernet) ||
+			(want == "wifi-p2p" && d.kind == core.KindP2P) {
 			return d
 		}
 	}
