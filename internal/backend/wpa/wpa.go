@@ -438,6 +438,36 @@ func (b *Backend) State(dev string) (core.WifiState, error) {
 	return state, nil
 }
 
+// Link reads the frequency and link speed of the association with SIGNAL_POLL.
+func (b *Backend) Link(dev string) (core.WifiLink, error) {
+	r, err := b.do(dev, "SIGNAL_POLL")
+	if err != nil {
+		return core.WifiLink{}, err
+	}
+	return parseSignalPoll(r), nil
+}
+
+func parseSignalPoll(text string) core.WifiLink {
+	var link core.WifiLink
+	for _, line := range strings.Split(text, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseUint(v, 10, 32)
+		if err != nil {
+			continue
+		}
+		switch k {
+		case "FREQUENCY":
+			link.Frequency = uint32(n)
+		case "LINKSPEED":
+			link.BitrateKbps = uint32(n) * 1000
+		}
+	}
+	return link
+}
+
 func parseStatus(text string) (core.WifiState, []byte) {
 	state := core.WifiDisconnected
 	var ssid []byte

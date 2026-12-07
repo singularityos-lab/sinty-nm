@@ -25,6 +25,7 @@ const (
 
 	ifaceDevice       = "net.connman.iwd.Device"
 	ifaceStation      = "net.connman.iwd.Station"
+	ifaceDiagnostic   = "net.connman.iwd.StationDiagnostic"
 	ifaceNetwork      = "net.connman.iwd.Network"
 	ifaceKnownNetwork = "net.connman.iwd.KnownNetwork"
 	ifaceAgentManager = "net.connman.iwd.AgentManager"
@@ -401,6 +402,32 @@ func (b *Backend) emit(fn func(core.WifiEvent), devPath, rawState string) {
 		ev.ConnectedSSID = b.connectedSSID(dbus.ObjectPath(devPath))
 	}
 	fn(ev)
+}
+
+// Link reads the frequency and transmit bitrate of the association from the station
+// diagnostics; iwd reports the bitrate in units of 100 kbit/s.
+func (b *Backend) Link(dev string) (core.WifiLink, error) {
+	path, err := b.devicePath(dev)
+	if err != nil {
+		return core.WifiLink{}, err
+	}
+	var diag map[string]dbus.Variant
+	err = b.conn.Object(Dest, path).Call(ifaceDiagnostic+".GetDiagnostics", 0).Store(&diag)
+	if err != nil {
+		return core.WifiLink{}, err
+	}
+	return linkOf(diag), nil
+}
+
+func linkOf(diag map[string]dbus.Variant) core.WifiLink {
+	var link core.WifiLink
+	if v, ok := diag["Frequency"].Value().(uint32); ok {
+		link.Frequency = v
+	}
+	if v, ok := diag["TxBitrate"].Value().(uint32); ok {
+		link.BitrateKbps = v * 100
+	}
+	return link
 }
 
 // connectedSSID reads Station.ConnectedNetwork then that network's Name.

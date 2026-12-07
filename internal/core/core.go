@@ -82,6 +82,13 @@ type ScannedAP struct {
 	Handle    string // backend-opaque reference (iwd network object path)
 }
 
+// WifiLink is the association in force on a wifi device; zero values when the device
+// is not connected or the backend cannot tell.
+type WifiLink struct {
+	Frequency   uint32 // MHz
+	BitrateKbps uint32
+}
+
 // WifiDevice is a wifi-capable device as the wifi backend sees it.
 type WifiDevice struct {
 	Name    string
@@ -178,6 +185,7 @@ type WifiBackend interface {
 	Disconnect(dev string) error
 	Forget(dev string, ssid []byte) error
 	State(dev string) (WifiState, error)
+	Link(dev string) (WifiLink, error)
 	Subscribe(ctx context.Context, fn func(WifiEvent)) error
 }
 

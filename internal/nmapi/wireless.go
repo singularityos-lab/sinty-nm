@@ -4,6 +4,8 @@ import (
 	"bytes"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/singularityos-lab/sinty-nm/internal/core"
 )
 
 // scanAndPopulate powers the radio, triggers a backend scan, and refreshes the AP list.
@@ -36,6 +38,7 @@ func (d *Device) populateAPs() {
 	if err != nil {
 		return
 	}
+	link := d.currentLink()
 
 	// Key by the backend Handle (the iwd Network object path): it is unique and stable
 	// per network, whereas BSSID is empty for iwd (a Network aggregates its BSSes and
@@ -50,6 +53,9 @@ func (d *Device) populateAPs() {
 	for _, n := range nets {
 		seen[n.Handle] = true
 		if ap, ok := old[n.Handle]; ok {
+			if ap.path == d.activeAP && n.Frequency == 0 {
+				n.Frequency = link.Frequency
+			}
 			ap.update(n)
 			newByHandle[n.Handle] = ap
 			newList = append(newList, ap)
@@ -85,7 +91,24 @@ func (d *Device) populateAPs() {
 	}
 	if d.props != nil {
 		d.m.setProp(d.props, ifaceWireless, "AccessPoints", paths)
+		d.m.setProp(d.props, ifaceWireless, "Bitrate", link.BitrateKbps)
 	}
+}
+
+// currentLink asks the backend for the association in force; zero while the device
+// is not activated.
+func (d *Device) currentLink() core.WifiLink {
+	d.mu.Lock()
+	active := d.state == devStateActivated
+	d.mu.Unlock()
+	if !active {
+		return core.WifiLink{}
+	}
+	link, err := d.m.b.Wifi.Link(d.iface)
+	if err != nil {
+		return core.WifiLink{}
+	}
+	return link
 }
 
 // apPathForSSID returns the object path of the AP advertising ssid, or nullPath.

@@ -56,6 +56,7 @@ func (w *fakeWifi) Disconnect(string) error {
 }
 func (*fakeWifi) Forget(string, []byte) error                           { return nil }
 func (*fakeWifi) State(string) (core.WifiState, error)                  { return core.WifiDisconnected, nil }
+func (*fakeWifi) Link(string) (core.WifiLink, error)                    { return core.WifiLink{}, nil }
 func (*fakeWifi) Subscribe(context.Context, func(core.WifiEvent)) error { return nil }
 
 type fakeDHCP struct {
